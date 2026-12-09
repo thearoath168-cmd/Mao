@@ -2,6 +2,8 @@
 //   node --env-file-if-exists=.env src/cli.js
 process.env.TZ = process.env.BOT_TZ || "Asia/Phnom_Penh";
 const readline = await import("node:readline/promises");
+const fs = await import("node:fs");
+const path = await import("node:path");
 const { runAgent } = await import("./agent.js");
 
 const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
@@ -12,8 +14,16 @@ for (;;) {
   if (!q) continue;
   const snapshot = history.length;
   try {
-    const reply = await runAgent(history, q, { userId: "cli", onTool: (n) => console.log(`  · ${n}`) });
+    const files = [];
+    const reply = await runAgent(history, q, { userId: "cli", files, onTool: (n) => console.log(`  · ${n}`) });
     console.log("\n" + reply + "\n");
+    for (const f of files) {
+      const dir = path.resolve(process.env.DATA_DIR || "data", "files");
+      fs.mkdirSync(dir, { recursive: true });
+      const out = path.join(dir, f.filename);
+      fs.writeFileSync(out, f.html);
+      console.log(`📄 Saved ${out}\n`);
+    }
   } catch (err) {
     history.splice(snapshot);
     console.error("Error:", err.message);

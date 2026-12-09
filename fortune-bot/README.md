@@ -20,9 +20,12 @@ A Telegram bot that answers questions about destiny and fortune in Khmer or Engl
 | 卦 Xuan Kong Da Gua dates (Zhang + Leyau) | `xuan_kong_date` | XKDG app |
 | 💧 San He water method / 三合四局 十二长生 | `san_he_water`, `san_he_stages` | San He apps |
 | 📆 Today's Khmer lunar date, day pillars, current យាម | `calendar_info` | Hora + BaZi engines |
+| 📄 Reading as a file (opens in any browser, "Save as PDF" button) | `send_file` | built in |
 | 🌐 Web search / fetch | Claude server tools | the internet |
 
 **The calculations are not rewritten.** At startup the bot opens `../Khmer_Fortune_Teller_App.html` (the combined app in this repo, which embeds all 10 calculators), takes out each app's calculation code and runs it in a Node.js sandbox. The bot therefore gives the same numbers as your apps. If you update that HTML file, the bot picks up the change on its next start.
+
+Ask for a file («ផ្ញើជា PDF», "send it as a file") and the bot sends the reading as an **HTML document**. Tap it in Telegram to open it in Chrome or Safari, then tap **Save as PDF** to get a PDF. HTML is used instead of a direct PDF because browsers display Khmer script correctly, while generated PDFs often break Khmer letters. The bot reads text only; if someone sends a photo or file, it says so.
 
 Users can save their birth details (`save_user_profile`), so they don't have to repeat them. `/profile` shows the saved details and `/forget` deletes them.
 
@@ -84,7 +87,8 @@ fortune-bot/
   src/prompt.js           the fortune teller's instructions
   src/agent.js            Claude tool-use loop (web search, refusal fallback, prompt caching)
   src/bot.js / index.js   Telegram bot (grammY)
-  src/cli.js              terminal chat for testing
+  src/cli.js              terminal chat for testing (files go to data/files/)
+  src/document.js         builds the HTML reading file
   test/                   npm test
 ```
 
