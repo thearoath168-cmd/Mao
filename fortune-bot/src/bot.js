@@ -1,6 +1,6 @@
 // Telegram front end (grammY). One conversation history per chat, processed
 // one message at a time per chat, many chats in parallel.
-import { Bot, GrammyError, HttpError } from "grammy";
+import { Bot, GrammyError, HttpError, InputFile } from "grammy";
 import { runAgent } from "./agent.js";
 import { getProfile, deleteProfile } from "./store.js";
 import { toTelegramHtml, splitMessage } from "./telegramFormat.js";
@@ -106,6 +106,23 @@ export function createBot(token, opts = {}) {
     job.finally(() => queues.get(chat.id) === job && queues.delete(chat.id));
   });
 
+  // The bot reads text only; say so instead of silently ignoring photos and files.
+  bot.on(["message:photo", "message:document", "message:voice", "message:video", "message:audio", "message:sticker"], (ctx) => {
+    if (ctx.chat.type !== "private") return;
+    return ctx.reply(
+      "🙏 សូមអភ័យទោស ខ្ញុំអានបានតែអក្សរប៉ុណ្ណោះ មិនអាចមើលរូបភាព ឯកសារ ឬសំឡេងបានទេ។ សូមវាយព័ត៌មានជាអក្សរ។\nSorry, I can only read text messages, not photos, files or voice. Please type the details."
+    );
+  });
+
+  async function sendFiles(ctx, files) {
+    for (const f of files) {
+      await ctx.api.sendChatAction(ctx.chat.id, "upload_document").catch(() => {});
+      await ctx.replyWithDocument(new InputFile(Buffer.from(f.html, "utf8"), f.filename), {
+        caption: `📄 ${f.title}\nចុចបើកក្នុង Browser → «Save as PDF» · Tap to open in your browser, then "Save as PDF".`.slice(0, 1000),
+      });
+    }
+  }
+
   async function handle(ctx, text) {
     const chatId = ctx.chat.id;
     const history = historyOf(chatId);
@@ -114,13 +131,21 @@ export function createBot(token, opts = {}) {
     typing();
     const timer = setInterval(typing, 4500);
     try {
+      const files = [];
       const reply = await runAgent(history, text, {
         userId: ctx.from.id,
         firstName: ctx.from.first_name,
         languageCode: ctx.from.language_code,
+        files,
         onTool: (name) => console.log(`[chat ${chatId}] tool ${name}`),
       });
       await sendReply(ctx, reply);
+      try {
+        await sendFiles(ctx, files);
+      } catch (err) {
+        console.error(`[chat ${chatId}] sending file failed`, err);
+        await ctx.reply("⚠️ មិនអាចផ្ញើឯកសារបានទេ។ Sorry, the file could not be sent.").catch(() => {});
+      }
     } catch (err) {
       history.splice(snapshot); // drop the failed turn so the history stays valid
       console.error(`[chat ${chatId}]`, err);

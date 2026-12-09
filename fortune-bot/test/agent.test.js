@@ -46,3 +46,26 @@ test("telegram formatting", () => {
   const parts = splitMessage("a".repeat(3000) + "\n\n" + "b".repeat(3000));
   assert.equal(parts.length, 2);
 });
+
+test("send_file queues an HTML reading with escaped content", async () => {
+  const { runTool } = await import("../src/tools/index.js");
+  const files = [];
+  const r = runTool(
+    "send_file",
+    { title: "ហោរាសាស្ត្រ Sok", filename: "../Horoscope Sok.pdf", content: "# លគ្ន\n- **Jupiter** in house 2\n<script>x</script>" },
+    { userId: 1, files }
+  );
+  assert.equal(r.is_error, false);
+  assert.equal(files.length, 1);
+  assert.equal(files[0].filename, "Horoscope_Sok.html");
+  assert.match(files[0].html, /<h2>លគ្ន<\/h2>/);
+  assert.match(files[0].html, /<li><strong>Jupiter<\/strong> in house 2<\/li>/);
+  assert.match(files[0].html, /&lt;script&gt;x&lt;\/script&gt;/);
+  assert.doesNotMatch(files[0].html, /<script>x/);
+});
+
+test("send_file reports an error when files are not supported", async () => {
+  const { runTool } = await import("../src/tools/index.js");
+  assert.equal(runTool("send_file", { title: "t", content: "c" }, { userId: 1 }).is_error, true);
+  assert.equal(runTool("send_file", { title: "t" }, { userId: 1, files: [] }).is_error, true);
+});

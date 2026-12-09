@@ -2,7 +2,8 @@
 import * as C from "./chinese.js";
 import * as K from "./khmer.js";
 import { getProfile, saveProfile, deleteProfile } from "../store.js";
-import { ToolInputError } from "./util.js";
+import { ToolInputError, need, nowLocal } from "./util.js";
+import { buildReadingHtml, safeFileName } from "../document.js";
 
 const date = (d) => ({ type: "string", description: d || "Date as YYYY-MM-DD (Gregorian)" });
 const time = (d) => ({ type: "string", description: d || "Time as HH:MM, 24-hour, local time" });
@@ -201,6 +202,21 @@ export const CUSTOM_TOOLS = [
     },
   },
   {
+    name: "send_file",
+    description:
+      "Send the user a downloadable file of a reading, as an HTML page (opens in Chrome/Safari/Files on any phone or computer, shows Khmer correctly, and has a 'Save as PDF' button). Use ONLY when the user asks for a file, document, PDF, printout or something to save/share. Put the complete, well-organised reading in `content` (light Markdown: # headings, - bullets, **bold**); it can be longer and more detailed than a chat message. The file is delivered right after your text reply; in that reply, say briefly what the file contains and how to open it. This is the only way you can send a file.",
+    input_schema: {
+      type: "object",
+      properties: {
+        title: { type: "string", description: "Document title, in the user's language" },
+        subtitle: { type: "string", description: "Optional line under the title, e.g. the person's name and birth date" },
+        filename: { type: "string", description: "Short file name without extension, Latin letters preferred, e.g. Horoscope_Sok_Dara" },
+        content: { type: "string", description: "The full reading in light Markdown" },
+      },
+      required: ["title", "content"],
+    },
+  },
+  {
     name: "delete_user_profile",
     description: "Delete the user's saved profile when they ask to forget their data.",
     input_schema: { type: "object", properties: {} },
@@ -223,7 +239,29 @@ const HANDLERS = {
   get_user_profile: (_, ctx) => getProfile(ctx.userId) || { saved: false },
   save_user_profile: (input, ctx) => ({ saved: true, profile: saveProfile(ctx.userId, input) }),
   delete_user_profile: (_, ctx) => ({ deleted: deleteProfile(ctx.userId) }),
+  send_file: sendFile,
 };
+
+const MAX_FILES_PER_REPLY = 3;
+
+function sendFile(input, ctx) {
+  const title = String(input.title || "").trim();
+  const content = String(input.content || "").trim();
+  need(title && content, "send_file needs a title and content.");
+  if (!Array.isArray(ctx.files)) throw new ToolInputError("Files cannot be sent in this chat.");
+  if (ctx.files.length >= MAX_FILES_PER_REPLY) throw new ToolInputError(`At most ${MAX_FILES_PER_REPLY} files per reply.`);
+  const filename = safeFileName(input.filename || title);
+  const html = buildReadingHtml({ title, subtitle: input.subtitle, content, date: nowLocal().date });
+  ctx.files.push({ filename, title, html });
+  return {
+    queued: true,
+    filename,
+    size_kb: Math.ceil(Buffer.byteLength(html) / 1024),
+    delivery: "Sent as a document right after your text reply.",
+    how_to_open:
+      "Tap the file in Telegram; it opens in the browser. For a PDF, tap the 'Save as PDF' button (or browser menu → Print/Share → Save as PDF). If Telegram cannot preview it: ⋮ menu → Open with / Save to Downloads, then open with Chrome; on iPhone: Share → Save to Files, then open.",
+  };
+}
 
 /** Run one tool; returns { content, is_error }. */
 export function runTool(name, input, ctx = {}) {
